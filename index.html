@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <meta name="theme-color" content="#080d18"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="Calendario LED"/>
+  <meta name="description" content="Pannello di controllo per il Calendario LED con ESP32"/>
+
+  <title>Calendario LED</title>
+
+  <!-- PWA Manifest inline -->
+  <link rel="manifest" href="manifest.json"/>
+
+  <!-- Apple touch icon (emoji fallback) -->
+  <link rel="apple-touch-icon" href="icon-192.png"/>
+
+  <!-- React + ReactDOM + Babel (CDN, no build needed) -->
+  <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #080d18; }
+    #root { height: 100%; }
+    /* iOS safe area */
+    body { padding-top: env(safe-area-inset-top); }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useCallback, useRef } = React;
+
+
+
+// ─── Google Fonts ─────────────────────────────────────────────────
+const fontLink = document.createElement("link");
+fontLink.rel = "stylesheet";
+fontLink.href = "https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap";
+document.head.appendChild(fontLink);
+
+// ═══════════════════════════════════════════════════════════════════
+//  TRANSLATIONS
+// ═══════════════════════════════════════════════════════════════════
+const TRANSLATIONS = {
+  it: {
+    // Meta
+    langName: "Italiano", langFlag: "🇮🇹",
+    // Connect screen
+    connectTitle: "Calendario LED",
+    connectSubtitle: "Pannello di controllo",
+    connectIpLabel: "Indirizzo IP dell'ESP32",
+    connectIpPlaceholder: "192.168.1.100",
+    connectBtn: "Connetti →",
+    connectDemo: "Apri in modalità demo",
+    connectWarning: "Per connetterti al dispositivo reale, apri questa pagina dallo stesso browser collegato alla tua rete WiFi locale.",
+    // Header
+    demoMode: "MODALITÀ DEMO",
+    disconnect: "⏏",
+    // Tabs
+    tabStatus: "Stato", tabColors: "Colori", tabEffects: "Effetti",
+    tabNight: "Notte", tabReminders: "Memo", tabSettings: "Impostazioni",
+    // Status
+    statusPreview: "Anteprima calendario",
+    statusDatetime: "📅 Data/Ora", statusWifi: "📶 WiFi",
+    statusIp: "🌐 IP", statusMode: "🌙 Modalità",
+    statusNight: "Notte 🌙", statusDay: "Giorno ☀️",
+    statusBriLabel: "💡 Luminosità",
+    statusBriBtn: "Applica luminosità",
+    // Colors
+    colWeekday: "☀️ Giorno settimana (Lun-Ven)",
+    colWeekend: "🏖️ Weekend (Sab-Dom)",
+    colDayNum: "🔢 Numero del giorno",
+    colMonth: "🗓️ Mese",
+    colStandby: "🌑 Sfondo (LED standby)",
+    colWhite: "W (bianco)",
+    colSaveBtn: "💾 Salva colori",
+    // Effects
+    fxLabel: "Seleziona effetto",
+    fxNames: ["Fisso", "Breathing", "Pulse"],
+    fxDescs: [
+      "I 3 LED attivi restano accesi a luminosità fissa.",
+      "I LED pulsano lentamente in un ciclo di respiro di 4 secondi.",
+      "Flash rapido ogni 2 secondi con discesa graduale."
+    ],
+    fxSaveBtn: "💾 Salva effetto",
+    // Night
+    nightTitle: "Modalità Notte",
+    nightSubtitle: "Abbassa automaticamente la luminosità",
+    nightStart: "🌑 Inizio", nightEnd: "☀️ Fine",
+    nightBriLabel: "💡 Luminosità notturna",
+    nightBriMin: "Spento", nightBriMid: "Tenue", nightBriMax: "Visibile",
+    nightSaveBtn: "💾 Salva modalità notte",
+    // Reminders
+    remNone: "Nessun promemoria salvato",
+    remNewLabel: "➕ Nuovo promemoria",
+    remDay: "Giorno", remMonth: "Mese",
+    remName: "Nome", remNamePlaceholder: "Es: Compleanno Marco",
+    remColor: "Colore LED",
+    remAddBtn: "➕ Aggiungi promemoria",
+    remDelBtn: "✕",
+    // Settings
+    settLangTitle: "🌍 Lingua / Language",
+    settLangSubtitle: "La lingua influisce sull'app e sull'anteprima del calendario.",
+    settCalTitle: "📅 Etichette calendario fisico",
+    settCalNote: "⚠️ Le etichette dei token fisici (LUN, MAR… GEN, FEB…) devono corrispondere alla lingua scelta. Se hai già stampato i token in italiano, mantieni Italiano selezionato.",
+    settAbout: "ℹ️ Informazioni",
+    settVersion: "Versione app", settFirmware: "Firmware",
+    settResetWifi: "🔄 Reset WiFi dispositivo",
+    // Toast
+    toastBri: "Luminosità salvata ✓",
+    toastColors: "Colori salvati ✓",
+    toastEffect: "Effetto salvato ✓",
+    toastNight: "Modalità notte salvata ✓",
+    toastRemAdd: "Promemoria aggiunto ✓",
+    toastRemDel: "Promemoria eliminato ✓",
+    toastErr: "Errore di connessione",
+    // Calendar
+    weekdays: ['LUN','MAR','MER','GIO','VEN','SAB','DOM'],
+    months: ['GEN','FEB','MAR','APR','MAG','GIU','LUG','AGO','SET','OTT','NOV','DIC'],
+  },
+  en: {
+    langName: "English", langFlag: "🇬🇧",
+    connectTitle: "LED Calendar",
+    connectSubtitle: "Control Panel",
+    connectIpLabel: "ESP32 IP Address",
+    connectIpPlaceholder: "192.168.1.100",
+    connectBtn: "Connect →",
+    connectDemo: "Open in demo mode",
+    connectWarning: "To connect to the real device, open this page from a browser on the same WiFi network as the calendar.",
+    demoMode: "DEMO MODE",
+    disconnect: "⏏",
+    tabStatus: "Status", tabColors: "Colors", tabEffects: "Effects",
+    tabNight: "Night", tabReminders: "Memo", tabSettings: "Settings",
+    statusPreview: "Calendar preview",
+    statusDatetime: "📅 Date/Time", statusWifi: "📶 WiFi",
+    statusIp: "🌐 IP", statusMode: "🌙 Mode",
+    statusNight: "Night 🌙", statusDay: "Day ☀️",
+    statusBriLabel: "💡 Brightness",
+    statusBriBtn: "Apply brightness",
+    colWeekday: "☀️ Weekday (Mon-Fri)",
+    colWeekend: "🏖️ Weekend (Sat-Sun)",
+    colDayNum: "🔢 Day number",
+    colMonth: "🗓️ Month",
+    colStandby: "🌑 Background (standby LEDs)",
+    colWhite: "W (white)",
+    colSaveBtn: "💾 Save colors",
+    fxLabel: "Select effect",
+    fxNames: ["Fixed", "Breathing", "Pulse"],
+    fxDescs: [
+      "The 3 active LEDs stay on at a fixed brightness.",
+      "LEDs slowly pulse in a 4-second breathing cycle.",
+      "Quick flash every 2 seconds with gradual fade."
+    ],
+    fxSaveBtn: "💾 Save effect",
+    nightTitle: "Night Mode",
+    nightSubtitle: "Automatically lowers brightness at night",
+    nightStart: "🌑 Start", nightEnd: "☀️ End",
+    nightBriLabel: "💡 Night brightness",
+    nightBriMin: "Off", nightBriMid: "Dim", nightBriMax: "Visible",
+    nightSaveBtn: "💾 Save night mode",
+    remNone: "No reminders saved",
+    remNewLabel: "➕ New reminder",
+    remDay: "Day", remMonth: "Month",
+    remName: "Name", remNamePlaceholder: "E.g. Marco's Birthday",
+    remColor: "LED color",
+    remAddBtn: "➕ Add reminder",
+    remDelBtn: "✕",
+    settLangTitle: "🌍 Language",
+    settLangSubtitle: "Language affects the app and calendar preview.",
+    settCalTitle: "📅 Physical calendar labels",
+    settCalNote: "⚠️ The physical token labels (MON, TUE… JAN, FEB…) must match your chosen language. If you already printed Italian tokens, keep Italian selected.",
+    settAbout: "ℹ️ About",
+    settVersion: "App version", settFirmware: "Firmware",
+    settResetWifi: "🔄 Reset device WiFi",
+    toastBri: "Brightness saved ✓",
+    toastColors: "Colors saved ✓",
+    toastEffect: "Effect saved ✓",
+    toastNight: "Night mode saved ✓",
+    toastRemAdd: "Reminder added ✓",
+    toastRemDel: "Reminder deleted ✓",
+    toastErr: "Connection error",
+    weekdays: ['MON','TUE','WED','THU','FRI','SAT','SUN'],
+    months: ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'],
+  },
+  fr: {
+    langName: "Français", langFlag: "🇫🇷",
+    connectTitle: "Calendrier LED",
+    connectSubtitle: "Panneau de contrôle",
+    connectIpLabel: "Adresse IP de l'ESP32",
+    connectIpPlaceholder: "192.168.1.100",
+    connectBtn: "Connecter →",
+    connectDemo: "Ouvrir en mode démo",
+    connectWarning: "Pour vous connecter à l'appareil réel, ouvrez cette page depuis un navigateur sur le même réseau WiFi.",
+    demoMode: "MODE DÉMO",
+    disconnect: "⏏",
+    tabStatus: "État", tabColors: "Couleurs", tabEffects: "Effets",
+    tabNight: "Nuit", tabReminders: "Mémo", tabSettings: "Réglages",
+    statusPreview: "Aperçu du calendrier",
+    statusDatetime: "📅 Date/Heure", statusWifi: "📶 WiFi",
+    statusIp: "🌐 IP", statusMode: "🌙 Mode",
+    statusNight: "Nuit 🌙", statusDay: "Jour ☀️",
+    statusBriLabel: "💡 Luminosité",
+    statusBriBtn: "Appliquer la luminosité",
+    colWeekday: "☀️ Jour de semaine (Lun-Ven)",
+    colWeekend: "🏖️ Week-end (Sam-Dim)",
+    colDayNum: "🔢 Numéro du jour",
+    colMonth: "🗓️ Mois",
+    colStandby: "🌑 Fond (LEDs en veille)",
+    colWhite: "B (blanc)",
+    colSaveBtn: "💾 Enregistrer les couleurs",
+    fxLabel: "Sélectionner l'effet",
+    fxNames: ["Fixe", "Respiration", "Pulse"],
+    fxDescs: [
+      "Les 3 LEDs actives restent allumées à luminosité fixe.",
+      "Les LEDs pulsent lentement en cycle de 4 secondes.",
+      "Flash rapide toutes les 2 secondes avec descente progressive."
+    ],
+    fxSaveBtn: "💾 Enregistrer l'effet",
+    nightTitle: "Mode Nuit",
+    nightSubtitle: "Réduit automatiquement la luminosité la nuit",
+    nightStart: "🌑 Début", nightEnd: "☀️ Fin",
+    nightBriLabel: "💡 Luminosité nocturne",
+    nightBriMin: "Éteint", nightBriMid: "Tamisé", nightBriMax: "Visible",
+    nightSaveBtn: "💾 Enregistrer le mode nuit",
+    remNone: "Aucun rappel enregistré",
+    remNewLabel: "➕ Nouveau rappel",
+    remDay: "Jour", remMonth: "Mois",
+    remName: "Nom", remNamePlaceholder: "Ex: Anniversaire Marie",
+    remColor: "Couleur LED",
+    remAddBtn: "➕ Ajouter un rappel",
+    remDelBtn: "✕",
+    settLangTitle: "🌍 Langue",
+    settLangSubtitle: "La langue affecte l'application et l'aperçu du calendrier.",
+    settCalTitle: "📅 Étiquettes du calendrier physique",
+    settCalNote: "⚠️ Les étiquettes des jetons physiques (LUN, MAR… JAN, FÉV…) doivent correspondre à la langue choisie.",
+    settAbout: "ℹ️ À propos",
+    settVersion: "Version app", settFirmware: "Firmware",
+    settResetWifi: "🔄 Réinitialiser le WiFi",
+    toastBri: "Luminosité enregistrée ✓",
+    toastColors: "Couleurs enregistrées ✓",
+    toastEffect: "Effet enregistré ✓",
+    toastNight: "Mode nuit enregistré ✓",
+    toastRemAdd: "Rappel ajouté ✓",
+    toastRemDel: "Rappel supprimé ✓",
+    toastErr: "Erreur de connexion",
+    weekdays: ['LUN','MAR','MER','JEU','VEN','SAM','DIM'],
+    months: ['JAN','FÉV','MAR','AVR','MAI','JUN','JUL','AOÛ','SEP','OCT','NOV','DÉC'],
+  },
+  de: {
+    langName: "Deutsch", langFlag: "🇩🇪",
+    connectTitle: "LED-Kalender",
+    connectSubtitle: "Steuerfeld",
+    connectIpLabel: "ESP32 IP-Adresse",
+    connectIpPlaceholder: "192.168.1.100",
+    connectBtn: "Verbinden →",
+    connectDemo: "Im Demo-Modus öffnen",
+    connectWarning: "Um das echte Gerät zu verbinden, öffnen Sie diese Seite in einem Browser im selben WLAN-Netzwerk.",
+    demoMode: "DEMO-MODUS",
+    disconnect: "⏏",
+    tabStatus: "Status", tabColors: "Farben", tabEffects: "Effekte",
+    tabNight: "Nacht", tabReminders: "Memo", tabSettings: "Einstellungen",
+    statusPreview: "Kalender-Vorschau",
+    statusDatetime: "📅 Datum/Uhrzeit", statusWifi: "📶 WLAN",
+    statusIp: "🌐 IP", statusMode: "🌙 Modus",
+    statusNight: "Nacht 🌙", statusDay: "Tag ☀️",
+    statusBriLabel: "💡 Helligkeit",
+    statusBriBtn: "Helligkeit anwenden",
+    colWeekday: "☀️ Wochentag (Mo-Fr)",
+    colWeekend: "🏖️ Wochenende (Sa-So)",
+    colDayNum: "🔢 Tageszahl",
+    colMonth: "🗓️ Monat",
+    colStandby: "🌑 Hintergrund (Standby-LEDs)",
+    colWhite: "W (weiß)",
+    colSaveBtn: "💾 Farben speichern",
+    fxLabel: "Effekt auswählen",
+    fxNames: ["Fest", "Atmung", "Puls"],
+    fxDescs: [
+      "Die 3 aktiven LEDs bleiben bei fester Helligkeit an.",
+      "LEDs pulsieren langsam in einem 4-Sekunden-Atemzyklus.",
+      "Schnelles Aufblitzen alle 2 Sekunden mit gradueller Abschwächung."
+    ],
+    fxSaveBtn: "💾 Effekt speichern",
+    nightTitle: "Nachtmodus",
+    nightSubtitle: "Senkt die Helligkeit automatisch in der Nacht",
+    nightStart: "🌑 Start", nightEnd: "☀️ Ende",
+    nightBriLabel: "💡 Nachthelligkeit",
+    nightBriMin: "Aus", nightBriMid: "Gedimmt", nightBriMax: "Sichtbar",
+    nightSaveBtn: "💾 Nachtmodus speichern",
+    remNone: "Keine Erinnerungen gespeichert",
+    remNewLabel: "➕ Neue Erinnerung",
+    remDay: "Tag", remMonth: "Monat",
+    remName: "Name", remNamePlaceholder: "z.B. Markus Geburtstag",
+    remColor: "LED-Farbe",
+    remAddBtn: "➕ Erinnerung hinzufügen",
+    remDelBtn: "✕",
+    settLangTitle: "🌍 Sprache",
+    settLangSubtitle: "Die Sprache betrifft die App und die Kalendervorschau.",
+    settCalTitle: "📅 Physische Kalender-Beschriftung",
+    settCalNote: "⚠️ Die Token-Beschriftungen (MO, DI… JAN, FEB…) müssen der gewählten Sprache entsprechen.",
+    settAbout: "ℹ️ Über",
+    settVersion: "App-Version", settFirmware: "Firmware",
+    settResetWifi: "🔄 WLAN zurücksetzen",
+    toastBri: "Helligkeit gespeichert ✓",
+    toastColors: "Farben gespeichert ✓",
+    toastEffect: "Effekt gespeichert ✓",
+    toastNight: "Nachtmodus gespeichert ✓",
+    toastRemAdd: "Erinnerung hinzugefügt ✓",
+    toastRemDel: "Erinnerung gelöscht ✓",
+    toastErr: "Verbindungsfehler",
+    weekdays: ['MO','DI','MI','DO','FR','SA','SO'],
+    months: ['JAN','FEB','MÄR','APR','MAI','JUN','JUL','AUG','SEP','OKT','NOV','DEZ'],
+  },
+  es: {
+    langName: "Español", langFlag: "🇪🇸",
+    connectTitle: "Calendario LED",
+    connectSubtitle: "Panel de control",
+    connectIpLabel: "Dirección IP del ESP32",
+    connectIpPlaceholder: "192.168.1.100",
+    connectBtn: "Conectar →",
+    connectDemo: "Abrir en modo demo",
+    connectWarning: "Para conectarte al dispositivo real, abre esta página desde un navegador en la misma red WiFi del calendario.",
+    demoMode: "MODO DEMO",
+    disconnect: "⏏",
+    tabStatus: "Estado", tabColors: "Colores", tabEffects: "Efectos",
+    tabNight: "Noche", tabReminders: "Memo", tabSettings: "Ajustes",
+    statusPreview: "Vista previa del calendario",
+    statusDatetime: "📅 Fecha/Hora", statusWifi: "📶 WiFi",
+    statusIp: "🌐 IP", statusMode: "🌙 Modo",
+    statusNight: "Noche 🌙", statusDay: "Día ☀️",
+    statusBriLabel: "💡 Brillo",
+    statusBriBtn: "Aplicar brillo",
+    colWeekday: "☀️ Día de semana (Lun-Vie)",
+    colWeekend: "🏖️ Fin de semana (Sáb-Dom)",
+    colDayNum: "🔢 Número del día",
+    colMonth: "🗓️ Mes",
+    colStandby: "🌑 Fondo (LEDs en espera)",
+    colWhite: "B (blanco)",
+    colSaveBtn: "💾 Guardar colores",
+    fxLabel: "Seleccionar efecto",
+    fxNames: ["Fijo", "Respiración", "Pulso"],
+    fxDescs: [
+      "Los 3 LEDs activos permanecen encendidos a brillo fijo.",
+      "Los LEDs pulsan lentamente en un ciclo de respiración de 4 segundos.",
+      "Flash rápido cada 2 segundos con descenso gradual."
+    ],
+    fxSaveBtn: "💾 Guardar efecto",
+    nightTitle: "Modo Noche",
+    nightSubtitle: "Reduce automáticamente el brillo por la noche",
+    nightStart: "🌑 Inicio", nightEnd: "☀️ Fin",
+    nightBriLabel: "💡 Brillo nocturno",
+    nightBriMin: "Apagado", nightBriMid: "Tenue", nightBriMax: "Visible",
+    nightSaveBtn: "💾 Guardar modo noche",
+    remNone: "No hay recordatorios guardados",
+    remNewLabel: "➕ Nuevo recordatorio",
+    remDay: "Día", remMonth: "Mes",
+    remName: "Nombre", remNamePlaceholder: "Ej: Cumpleaños Marcos",
+    remColor: "Color LED",
+    remAddBtn: "➕ Añadir recordatorio",
+    remDelBtn: "✕",
+    settLangTitle: "🌍 Idioma",
+    settLangSubtitle: "El idioma afecta la app y la vista previa del calendario.",
+    settCalTitle: "📅 Etiquetas del calendario físico",
+    settCalNote: "⚠️ Las etiquetas de los tokens físicos (LUN, MAR… ENE, FEB…) deben coincidir con el idioma elegido.",
+    settAbout: "ℹ️ Información",
+    settVersion: "Versión app", settFirmware: "Firmware",
+    settResetWifi: "🔄 Restablecer WiFi del dispositivo",
+    toastBri: "Brillo guardado ✓",
+    toastColors: "Colores guardados ✓",
+    toastEffect: "Efecto guardado ✓",
+    toastNight: "Modo noche guardado ✓",
+    toastRemAdd: "Recordatorio añadido ✓",
+    toastRemDel: "Recordatorio eliminado ✓",
+    toastErr: "Error de conexión",
+    weekdays: ['LUN','MAR','MIÉ','JUE','VIE','SÁB','DOM'],
+    months: ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],
+  }
+};
+
+// Detect browser language
+function detectLang() {
+  const nav = navigator.language?.split('-')[0];
+  if (TRANSLATIONS[nav]) return nav;
+  return 'it';
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════════════════════════════
+const LED_ROWS_IDX = [
+  [0,1,2,3,4,5,6],
+  [14,13,12,11,10,9,8,7],
+  [15,16,17,18,19,20,21,22],
+  [30,29,28,27,26,25,24,23],
+  [31,32,33,34,35,36,37],
+  [43,42,41,40,39,38],
+  [44,45,46,47,48,49],
+];
+
+function getActiveLEDs(date) {
+  const day   = date.getDate();
+  const month = date.getMonth();
+  const wday  = date.getDay();
+  return [wday===0?6:wday-1, 6+day, month<=5?43-month:44+(month-6)];
+}
+
+function rgbwToCss(r=0,g=0,b=0,w=0,a=1) {
+  return `rgba(${Math.min(255,Math.round(r+w*0.6))},${Math.min(255,Math.round(g+w*0.6))},${Math.min(255,Math.round(b+w*0.6))},${a})`;
+}
+function hexToRgb(hex) {
+  if (!hex||hex.length<7) return {r:0,g:0,b:0};
+  return {r:parseInt(hex.slice(1,3),16),g:parseInt(hex.slice(3,5),16),b:parseInt(hex.slice(5,7),16)};
+}
+function rgbToHex(r,g,b) {
+  return '#'+[r,g,b].map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
+}
+
+const DEMO_STATUS = {
+  datetime:"—", wifi:"Demo WiFi", ip:"192.168.1.100",
+  brightness:150, curBri:150, effect:1, nightActive:false,
+  colors:{wdR:0,wdG:80,wdB:255,wdW:50,weR:255,weG:50,weB:0,weW:30,
+          dnR:0,dnG:200,dnB:100,dnW:30,moR:180,moG:0,moB:220,moW:30,
+          sbR:0,sbG:0,sbB:12,sbW:2},
+  night:{enabled:false,startH:22,startM:0,endH:7,endM:0,bri:10},
+  reminders:[{idx:0,day:25,month:12,name:"Example",r:255,g:0,b:0,w:0}]
+};
+
+// ═══════════════════════════════════════════════════════════════════
+//  REUSABLE COMPONENTS
+// ═══════════════════════════════════════════════════════════════════
+function Card({children,style={}}) {
+  return <div style={{background:"rgba(255,255,255,0.04)",border:"1px solid rgba(255,255,255,0.08)",
+    borderRadius:16,padding:"18px 20px",marginBottom:14,...style}}>{children}</div>;
+}
+function Btn({children,onClick,color="#0ea5e9",disabled=false,small=false,style={}}) {
+  const [h,setH]=useState(false);
+  return <button onClick={onClick} disabled={disabled}
+    onMouseEnter={()=>setH(true)} onMouseLeave={()=>setH(false)}
+    style={{background:h&&!disabled?color:"rgba(255,255,255,0.07)",border:`1px solid ${color}`,
+      borderRadius:small?8:12,color:h&&!disabled?"#fff":color,padding:small?"6px 14px":"11px 20px",
+      fontSize:small?13:14,fontFamily:"'DM Sans'",fontWeight:500,cursor:disabled?"not-allowed":"pointer",
+      opacity:disabled?0.4:1,transition:"all 0.18s",...style}}>{children}</button>;
+}
+function Label({children,color="#94a3b8"}) {
+  return <div style={{fontSize:12,color,fontFamily:"'DM Sans'",marginBottom:7,
+    letterSpacing:"0.04em",textTransform:"uppercase"}}>{children}</div>;
+}
+function Row({label,value,children}) {
+  return <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",
+    padding:"10px 0",borderBottom:"1px solid rgba(255,255,255,0.05)"}}>
+    <span style={{color:"#94a3b8",fontSize:14}}>{label}</span>
+    {children||<span style={{color:"#e2e8f0",fontFamily:"'DM Mono'",fontSize:13}}>{value}</span>}
+  </div>;
+}
+function Toggle({value,onChange}) {
+  return <div onClick={()=>onChange(!value)} style={{width:46,height:26,borderRadius:13,
+    background:value?"#0ea5e9":"rgba(255,255,255,0.12)",position:"relative",
+    cursor:"pointer",transition:"background 0.25s",flexShrink:0}}>
+    <div style={{position:"absolute",top:3,left:value?21:3,width:20,height:20,
+      borderRadius:"50%",background:"#fff",transition:"left 0.25s",
+      boxShadow:value?"0 0 8px rgba(14,165,233,0.6)":"none"}}/>
+  </div>;
+}
+function RgbwPicker({label,r=0,g=0,b=0,w=0,onChange,wLabel="W"}) {
+  const hex=rgbToHex(r,g,b);
+  const css=rgbwToCss(r,g,b,w);
+  return <div style={{marginBottom:16}}>
+    <Label>{label}</Label>
+    <div style={{display:"flex",gap:12,alignItems:"center"}}>
+      <input type="color" value={hex}
+        onChange={e=>{const c=hexToRgb(e.target.value);onChange({r:c.r,g:c.g,b:c.b,w});}}
+        style={{width:44,height:36,border:"none",borderRadius:8,cursor:"pointer",padding:2,background:"transparent"}}/>
+      <div style={{flex:1}}>
+        <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
+          <span style={{fontSize:11,color:"#64748b",fontFamily:"'DM Mono'"}}>{wLabel}</span>
+          <span style={{fontSize:11,color:"#94a3b8",fontFamily:"'DM Mono'"}}>{w}</span>
+        </div>
+        <input type="range" min={0} max={255} value={w}
+          onChange={e=>onChange({r,g,b,w:parseInt(e.target.value)})}
+          style={{width:"100%",accentColor:"#e2e8f0"}}/>
+      </div>
+      <div style={{width:28,height:28,borderRadius:"50%",flexShrink:0,
+        background:css,boxShadow:`0 0 10px ${css}`}}/>
+    </div>
+  </div>;
+}
+
+// LED Preview
+function LEDPreview({status,lang}) {
+  const T = TRANSLATIONS[lang];
+  const now = new Date();
+  const active = getActiveLEDs(now);
+  const C = status?.colors || DEMO_STATUS.colors;
+  const rowLabels = [T.weekdays,
+    ['1','2','3','4','5','6','7','8'],
+    ['9','10','11','12','13','14','15','16'],
+    ['17','18','19','20','21','22','23','24'],
+    ['25','26','27','28','29','30','31'],
+    T.months.slice(0,6), T.months.slice(6)
+  ];
+  function ledColor(idx) {
+    if (!active.includes(idx)) return rgbwToCss(C.sbR,C.sbG,C.sbB,C.sbW,0.6);
+    if (idx<=6) {
+      const isWE=now.getDay()===0||now.getDay()===6;
+      return isWE?rgbwToCss(C.weR,C.weG,C.weB,C.weW):rgbwToCss(C.wdR,C.wdG,C.wdB,C.wdW);
+    }
+    if (idx<=37) return rgbwToCss(C.dnR,C.dnG,C.dnB,C.dnW);
+    return rgbwToCss(C.moR,C.moG,C.moB,C.moW);
+  }
+  return <div style={{padding:"8px 0 4px"}}>
+    {LED_ROWS_IDX.map((row,ri)=>(
+      <div key={ri} style={{display:"flex",justifyContent:"center",gap:4,marginBottom:5}}>
+        {row.map((ledIdx,ci)=>{
+          const isA=active.includes(ledIdx);
+          const c=ledColor(ledIdx);
+          return <div key={ci} style={{textAlign:"center"}}>
+            <div style={{width:16,height:16,borderRadius:"50%",background:c,
+              boxShadow:isA?`0 0 6px ${c},0 0 12px ${c}`:"none",
+              transition:"all 0.4s",margin:"0 auto 2px"}}/>
+            <div style={{fontSize:7,color:isA?"#e2e8f0":"#334155",
+              fontFamily:"'DM Mono'",lineHeight:1,fontWeight:isA?700:400}}>
+              {rowLabels[ri]?.[ci]||""}
+            </div>
+          </div>;
+        })}
+      </div>
+    ))}
+  </div>;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  TABS
+// ═══════════════════════════════════════════════════════════════════
+function StatusTab({status,onBrightness,saving,lang}) {
+  const T=TRANSLATIONS[lang];
+  const [bri,setBri]=useState(status?.brightness||150);
+  useEffect(()=>setBri(status?.brightness||150),[status?.brightness]);
+  const localeMap={it:'it-IT',en:'en-US',fr:'fr-FR',de:'de-DE',es:'es-ES'};
+  const dateStr = new Date().toLocaleDateString(localeMap[lang]||'it-IT',
+    {weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  return <div>
+    <Card>
+      <Label>{T.statusPreview}</Label>
+      <LEDPreview status={status} lang={lang}/>
+      <div style={{textAlign:"center",marginTop:10,fontFamily:"'DM Mono'",fontSize:13,color:"#38bdf8"}}>
+        {dateStr}
+      </div>
+    </Card>
+    <Card>
+      <Row label={T.statusDatetime} value={status?.datetime||"—"}/>
+      <Row label={T.statusWifi}     value={status?.wifi||"—"}/>
+      <Row label={T.statusIp}       value={status?.ip||"—"}/>
+      <Row label={T.statusMode}     value={status?.nightActive?T.statusNight:T.statusDay}/>
+    </Card>
+    <Card>
+      <Label>{T.statusBriLabel} — {Math.round(bri/255*100)}%</Label>
+      <input type="range" min={10} max={255} value={bri}
+        onChange={e=>setBri(parseInt(e.target.value))}
+        style={{width:"100%",accentColor:"#38bdf8",margin:"8px 0 12px"}}/>
+      <Btn onClick={()=>onBrightness(bri)} disabled={saving} style={{width:"100%"}}>
+        {saving?"…":T.statusBriBtn}
+      </Btn>
+    </Card>
+  </div>;
+}
+
+function ColorsTab({colors,onSave,saving,lang}) {
+  const T=TRANSLATIONS[lang];
+  const C=colors||DEMO_STATUS.colors;
+  const [wd,setWd]=useState({r:C.wdR,g:C.wdG,b:C.wdB,w:C.wdW});
+  const [we,setWe]=useState({r:C.weR,g:C.weG,b:C.weB,w:C.weW});
+  const [dn,setDn]=useState({r:C.dnR,g:C.dnG,b:C.dnB,w:C.dnW});
+  const [mo,setMo]=useState({r:C.moR,g:C.moG,b:C.moB,w:C.moW});
+  const [sb,setSb]=useState({r:C.sbR,g:C.sbG,b:C.sbB,w:C.sbW});
+  useEffect(()=>{
+    setWd({r:C.wdR,g:C.wdG,b:C.wdB,w:C.wdW});
+    setWe({r:C.weR,g:C.weG,b:C.weB,w:C.weW});
+    setDn({r:C.dnR,g:C.dnG,b:C.dnB,w:C.dnW});
+    setMo({r:C.moR,g:C.moG,b:C.moB,w:C.moW});
+    setSb({r:C.sbR,g:C.sbG,b:C.sbB,w:C.sbW});
+  },[colors]);
+  return <div>
+    <Card>
+      <RgbwPicker label={T.colWeekday} {...wd} onChange={setWd} wLabel={T.colWhite}/>
+      <RgbwPicker label={T.colWeekend} {...we} onChange={setWe} wLabel={T.colWhite}/>
+      <RgbwPicker label={T.colDayNum}  {...dn} onChange={setDn} wLabel={T.colWhite}/>
+      <RgbwPicker label={T.colMonth}   {...mo} onChange={setMo} wLabel={T.colWhite}/>
+      <RgbwPicker label={T.colStandby} {...sb} onChange={setSb} wLabel={T.colWhite}/>
+      <Btn onClick={()=>onSave({wd,we,dn,mo,sb})} disabled={saving} style={{width:"100%",marginTop:6}}>
+        {saving?"…":T.colSaveBtn}
+      </Btn>
+    </Card>
+  </div>;
+}
+
+function EffectsTab({effect,onSave,saving,lang}) {
+  const T=TRANSLATIONS[lang];
+  const [fx,setFx]=useState(effect);
+  useEffect(()=>setFx(effect),[effect]);
+  const icons=["●","◎","⚡"];
+  return <div>
+    <Card>
+      <Label>{T.fxLabel}</Label>
+      {[0,1,2].map(i=>(
+        <div key={i} onClick={()=>setFx(i)} style={{
+          border:`1px solid ${fx===i?"#38bdf8":"rgba(255,255,255,0.08)"}`,
+          borderRadius:12,padding:"14px 16px",marginBottom:10,cursor:"pointer",
+          background:fx===i?"rgba(56,189,248,0.08)":"rgba(255,255,255,0.03)",transition:"all 0.2s"}}>
+          <div style={{display:"flex",alignItems:"center",gap:12}}>
+            <span style={{fontSize:24}}>{icons[i]}</span>
+            <div>
+              <div style={{color:fx===i?"#38bdf8":"#e2e8f0",fontWeight:600,fontSize:15,fontFamily:"'Syne'"}}>{T.fxNames[i]}</div>
+              <div style={{color:"#64748b",fontSize:12,marginTop:3}}>{T.fxDescs[i]}</div>
+            </div>
+            {fx===i&&<div style={{marginLeft:"auto",color:"#38bdf8",fontSize:18}}>✓</div>}
+          </div>
+        </div>
+      ))}
+      <Btn onClick={()=>onSave(fx)} disabled={saving} style={{width:"100%"}}>
+        {saving?"…":T.fxSaveBtn}
+      </Btn>
+    </Card>
+  </div>;
+}
+
+function NightTab({night,onSave,saving,lang}) {
+  const T=TRANSLATIONS[lang];
+  const N=night||DEMO_STATUS.night;
+  const [en,setEn]=useState(N.enabled);
+  const [sh,setSh]=useState(N.startH);
+  const [sm,setSm]=useState(N.startM);
+  const [eh,setEh]=useState(N.endH);
+  const [em,setEm]=useState(N.endM);
+  const [bri,setBri]=useState(N.bri);
+  useEffect(()=>{setEn(N.enabled);setSh(N.startH);setSm(N.startM);setEh(N.endH);setEm(N.endM);setBri(N.bri);},[night]);
+  const fmt=(h,m)=>`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+  const pt=s=>({h:parseInt(s.split(':')[0]),m:parseInt(s.split(':')[1])});
+  const inp={width:"100%",padding:"10px 12px",background:"rgba(0,0,0,0.4)",
+    border:"1px solid rgba(255,255,255,0.12)",borderRadius:10,color:"#e2e8f0",
+    fontSize:16,fontFamily:"'DM Mono'",outline:"none"};
+  return <div>
+    <Card>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:20}}>
+        <div>
+          <div style={{fontFamily:"'Syne'",fontSize:16,color:"#e2e8f0",fontWeight:700}}>{T.nightTitle}</div>
+          <div style={{color:"#64748b",fontSize:12,marginTop:4}}>{T.nightSubtitle}</div>
+        </div>
+        <Toggle value={en} onChange={setEn}/>
+      </div>
+      <div style={{opacity:en?1:0.35,transition:"opacity 0.25s"}}>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginBottom:16}}>
+          <div><Label>{T.nightStart}</Label>
+            <input type="time" value={fmt(sh,sm)} onChange={e=>{const t=pt(e.target.value);setSh(t.h);setSm(t.m);}} style={inp}/>
+          </div>
+          <div><Label>{T.nightEnd}</Label>
+            <input type="time" value={fmt(eh,em)} onChange={e=>{const t=pt(e.target.value);setEh(t.h);setEm(t.m);}} style={inp}/>
+          </div>
+        </div>
+        <Label>{T.nightBriLabel} — {Math.round(bri/255*100)}%</Label>
+        <input type="range" min={0} max={80} value={bri}
+          onChange={e=>setBri(parseInt(e.target.value))}
+          style={{width:"100%",accentColor:"#818cf8",margin:"8px 0 4px"}}/>
+        <div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:"#475569",marginBottom:16}}>
+          <span>{T.nightBriMin}</span><span>{T.nightBriMid}</span><span>{T.nightBriMax}</span>
+        </div>
+      </div>
+      <Btn onClick={()=>onSave({en,sh,sm,eh,em,bri})} disabled={saving} style={{width:"100%"}}>
+        {saving?"…":T.nightSaveBtn}
+      </Btn>
+    </Card>
+  </div>;
+}
+
+function RemindersTab({reminders,onAdd,onDelete,saving,lang}) {
+  const T=TRANSLATIONS[lang];
+  const [day,setDay]=useState("");
+  const [month,setMonth]=useState("");
+  const [name,setName]=useState("");
+  const [color,setColor]=useState("#ff6b35");
+  const inp={background:"rgba(0,0,0,0.4)",border:"1px solid rgba(255,255,255,0.1)",
+    borderRadius:9,color:"#e2e8f0",fontFamily:"'DM Sans'",fontSize:14,
+    padding:"9px 12px",outline:"none",width:"100%"};
+  const handleAdd=()=>{
+    if(!day||!month||!name)return;
+    onAdd({day:parseInt(day),month:parseInt(month),name,color});
+    setDay("");setMonth("");setName("");setColor("#ff6b35");
+  };
+  return <div>
+    {(reminders||[]).length===0&&<Card>
+      <div style={{textAlign:"center",color:"#475569",padding:"20px 0",fontSize:14}}>{T.remNone}</div>
+    </Card>}
+    {(reminders||[]).map(r=>{
+      const c=rgbwToCss(r.r,r.g,r.b,r.w||0);
+      return <Card key={r.idx} style={{display:"flex",alignItems:"center",gap:14,padding:"14px 16px"}}>
+        <div style={{width:14,height:14,borderRadius:"50%",flexShrink:0,background:c,boxShadow:`0 0 8px ${c}`}}/>
+        <div style={{flex:1}}>
+          <div style={{color:"#e2e8f0",fontWeight:600,fontSize:14}}>{r.name}</div>
+          <div style={{color:"#64748b",fontSize:12,fontFamily:"'DM Mono'"}}>
+            {String(r.day).padStart(2,'0')} / {String(r.month).padStart(2,'0')}
+          </div>
+        </div>
+        <Btn onClick={()=>onDelete(r.idx)} disabled={saving} small color="#ef4444">{T.remDelBtn}</Btn>
+      </Card>;
+    })}
+    <Card>
+      <Label>{T.remNewLabel}</Label>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
+        <div><Label>{T.remDay}</Label>
+          <input type="number" placeholder="DD" min={1} max={31} value={day}
+            onChange={e=>setDay(e.target.value)} style={inp}/>
+        </div>
+        <div><Label>{T.remMonth}</Label>
+          <input type="number" placeholder="MM" min={1} max={12} value={month}
+            onChange={e=>setMonth(e.target.value)} style={inp}/>
+        </div>
+      </div>
+      <Label>{T.remName}</Label>
+      <input type="text" placeholder={T.remNamePlaceholder} value={name}
+        onChange={e=>setName(e.target.value)} maxLength={20}
+        style={{...inp,marginBottom:10}}/>
+      <Label>{T.remColor}</Label>
+      <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:14}}>
+        <input type="color" value={color} onChange={e=>setColor(e.target.value)}
+          style={{width:48,height:36,border:"none",borderRadius:8,cursor:"pointer",padding:2,background:"transparent"}}/>
+        <div style={{width:24,height:24,borderRadius:"50%",background:color,boxShadow:`0 0 10px ${color}`}}/>
+        <span style={{color:"#64748b",fontSize:13,fontFamily:"'DM Mono'"}}>{color}</span>
+      </div>
+      <Btn onClick={handleAdd} disabled={saving||!day||!month||!name} style={{width:"100%"}}>
+        {saving?"…":T.remAddBtn}
+      </Btn>
+    </Card>
+  </div>;
+}
+
+function SettingsTab({lang,onLangChange,isDemo,ip,onReset}) {
+  const T=TRANSLATIONS[lang];
+  const langs=Object.entries(TRANSLATIONS).map(([k,v])=>({key:k,name:v.langName,flag:v.langFlag}));
+  return <div>
+    {/* Language */}
+    <Card>
+      <div style={{fontFamily:"'Syne'",fontSize:15,fontWeight:700,color:"#e2e8f0",marginBottom:6}}>{T.settLangTitle}</div>
+      <div style={{color:"#64748b",fontSize:12,marginBottom:16}}>{T.settLangSubtitle}</div>
+      <div style={{display:"flex",flexDirection:"column",gap:8}}>
+        {langs.map(l=>(
+          <div key={l.key} onClick={()=>onLangChange(l.key)} style={{
+            display:"flex",alignItems:"center",gap:14,padding:"12px 16px",
+            borderRadius:12,cursor:"pointer",transition:"all 0.18s",
+            border:`1px solid ${lang===l.key?"#38bdf8":"rgba(255,255,255,0.07)"}`,
+            background:lang===l.key?"rgba(56,189,248,0.08)":"rgba(255,255,255,0.02)"}}>
+            <span style={{fontSize:24}}>{l.flag}</span>
+            <span style={{flex:1,color:lang===l.key?"#38bdf8":"#e2e8f0",
+              fontFamily:"'Syne'",fontWeight:600,fontSize:14}}>{l.name}</span>
+            {lang===l.key&&<span style={{color:"#38bdf8"}}>✓</span>}
+          </div>
+        ))}
+      </div>
+    </Card>
+
+    {/* Physical calendar note */}
+    <Card style={{borderColor:"rgba(251,146,60,0.25)",background:"rgba(251,146,60,0.05)"}}>
+      <div style={{fontFamily:"'Syne'",fontSize:14,fontWeight:700,color:"#fb923c",marginBottom:8}}>{T.settCalTitle}</div>
+      <div style={{color:"#94a3b8",fontSize:13,lineHeight:1.65}}>{T.settCalNote}</div>
+    </Card>
+
+    {/* About */}
+    <Card>
+      <div style={{fontFamily:"'Syne'",fontSize:15,fontWeight:700,color:"#e2e8f0",marginBottom:12}}>{T.settAbout}</div>
+      <Row label={T.settVersion} value="5.0.0"/>
+      <Row label={T.settFirmware} value="v5.0"/>
+      <Row label="ESP32" value={isDemo?"Demo":ip}/>
+    </Card>
+
+    {/* Reset WiFi */}
+    {!isDemo&&<Card>
+      <Btn onClick={onReset} color="#ef4444" style={{width:"100%"}}>{T.settResetWifi}</Btn>
+    </Card>}
+  </div>;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  CONNECT SCREEN
+// ═══════════════════════════════════════════════════════════════════
+function ConnectScreen({onConnect,loading,lang,onLangChange}) {
+  const T=TRANSLATIONS[lang];
+  const [ip,setIp]=useState("192.168.1.100");
+  const langs=Object.entries(TRANSLATIONS).map(([k,v])=>({key:k,flag:v.langFlag}));
+  return <div style={{minHeight:"100vh",background:"#080d18",display:"flex",flexDirection:"column",
+    alignItems:"center",justifyContent:"center",padding:24,fontFamily:"'DM Sans'"}}>
+
+    {/* Lang flags top right */}
+    <div style={{position:"fixed",top:16,right:16,display:"flex",gap:8}}>
+      {langs.map(l=>(
+        <button key={l.key} onClick={()=>onLangChange(l.key)} style={{
+          fontSize:20,background:"transparent",border:"none",cursor:"pointer",
+          opacity:lang===l.key?1:0.35,transition:"opacity 0.2s",padding:2}}>
+          {l.flag}
+        </button>
+      ))}
+    </div>
+
+    <div style={{marginBottom:40,textAlign:"center"}}>
+      <div style={{fontSize:52,marginBottom:12}}>🗓️</div>
+      <div style={{fontFamily:"'Syne'",fontSize:28,fontWeight:800,
+        background:"linear-gradient(135deg,#38bdf8,#818cf8)",
+        WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",letterSpacing:"-0.02em"}}>
+        {T.connectTitle}
+      </div>
+      <div style={{color:"#475569",fontSize:14,marginTop:6}}>{T.connectSubtitle}</div>
+    </div>
+
+    <div style={{width:"100%",maxWidth:360,background:"rgba(255,255,255,0.04)",
+      border:"1px solid rgba(255,255,255,0.08)",borderRadius:20,padding:28}}>
+      <Label>{T.connectIpLabel}</Label>
+      <input value={ip} onChange={e=>setIp(e.target.value)} placeholder={T.connectIpPlaceholder}
+        style={{width:"100%",padding:"12px 16px",marginBottom:16,
+          background:"rgba(0,0,0,0.5)",border:"1px solid rgba(56,189,248,0.3)",
+          borderRadius:12,color:"#e2e8f0",fontSize:16,fontFamily:"'DM Mono'",
+          outline:"none",boxSizing:"border-box"}}/>
+      <button onClick={()=>onConnect(ip)} disabled={loading} style={{
+        width:"100%",padding:"13px",background:"linear-gradient(135deg,#0ea5e9,#6366f1)",
+        border:"none",borderRadius:12,color:"#fff",fontSize:15,fontFamily:"'Syne'",
+        fontWeight:700,cursor:loading?"wait":"pointer",opacity:loading?0.7:1}}>
+        {loading?"…":T.connectBtn}
+      </button>
+      <button onClick={()=>onConnect(null)} style={{
+        width:"100%",padding:"11px",marginTop:10,background:"transparent",
+        border:"1px solid rgba(255,255,255,0.1)",borderRadius:12,color:"#64748b",
+        fontSize:13,fontFamily:"'DM Sans'",cursor:"pointer"}}>
+        {T.connectDemo}
+      </button>
+    </div>
+
+    <div style={{marginTop:28,maxWidth:360,padding:"14px 18px",
+      background:"rgba(249,115,22,0.08)",border:"1px solid rgba(249,115,22,0.2)",
+      borderRadius:12,color:"#fb923c",fontSize:12,lineHeight:1.6}}>
+      ⚠️ {T.connectWarning}
+    </div>
+  </div>;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  MAIN APP
+// ═══════════════════════════════════════════════════════════════════
+function App() {
+  const [lang,      setLang]      = useState(()=>localStorage.getItem('calLang')||detectLang());
+  const [ip,        setIp]        = useState(null);
+  const [isDemo,    setIsDemo]    = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [loading,   setLoading]   = useState(false);
+  const [tab,       setTab]       = useState("status");
+  const [status,    setStatus]    = useState(null);
+  const [saving,    setSaving]    = useState(false);
+  const [toast,     setToast]     = useState(null);
+  const pollRef = useRef(null);
+
+  const T = TRANSLATIONS[lang];
+
+  const changeLang = (l) => { setLang(l); localStorage.setItem('calLang', l); };
+
+  const showToast = (msg, ok=true) => {
+    setToast({msg,ok}); setTimeout(()=>setToast(null),2500);
+  };
+
+  const api = useCallback(async (path, body=null) => {
+    if (isDemo) { await new Promise(r=>setTimeout(r,400)); return {ok:true}; }
+    const res = await fetch(`http://${ip}${path}`, {
+      method: body?"POST":"GET", mode:"cors",
+      headers: body?{"Content-Type":"application/x-www-form-urlencoded"}:{},
+      body: body?new URLSearchParams(body).toString():undefined
+    });
+    return res.json();
+  }, [ip, isDemo]);
+
+  const fetchStatus = useCallback(async () => {
+    if (isDemo) { setStatus(DEMO_STATUS); return; }
+    try { const d = await fetch(`http://${ip}/api/status`,{mode:"cors"}).then(r=>r.json()); setStatus(d); }
+    catch(e) {}
+  }, [ip, isDemo]);
+
+  const handleConnect = async (address) => {
+    if (!address) { setIsDemo(true); setConnected(true); setStatus(DEMO_STATUS); return; }
+    setLoading(true);
+    try {
+      const d = await fetch(`http://${address}/api/status`,{mode:"cors"}).then(r=>r.json());
+      setIp(address); setStatus(d); setConnected(true); setIsDemo(false);
+    } catch(e) { alert(`❌ ${address}`); }
+    setLoading(false);
+  };
+
+  useEffect(()=>{
+    if (!connected) return;
+    pollRef.current = setInterval(fetchStatus, 15000);
+    return ()=>clearInterval(pollRef.current);
+  },[connected, fetchStatus]);
+
+  const saveBrightness = async (val) => {
+    setSaving(true);
+    try { await api("/api/brightness",{val}); await fetchStatus(); showToast(T.toastBri); }
+    catch { showToast(T.toastErr,false); } setSaving(false);
+  };
+  const saveColors = async ({wd,we,dn,mo,sb}) => {
+    setSaving(true);
+    try {
+      await api("/api/colors",{
+        wd_rgb:rgbToHex(wd.r,wd.g,wd.b),wd_w:wd.w,
+        we_rgb:rgbToHex(we.r,we.g,we.b),we_w:we.w,
+        dn_rgb:rgbToHex(dn.r,dn.g,dn.b),dn_w:dn.w,
+        mo_rgb:rgbToHex(mo.r,mo.g,mo.b),mo_w:mo.w,
+        sb_rgb:rgbToHex(sb.r,sb.g,sb.b),sb_w:sb.w,
+      });
+      await fetchStatus(); showToast(T.toastColors);
+    } catch { showToast(T.toastErr,false); } setSaving(false);
+  };
+  const saveEffect = async (fx) => {
+    setSaving(true);
+    try { await api("/api/effect",{fx}); await fetchStatus(); showToast(T.toastEffect); }
+    catch { showToast(T.toastErr,false); } setSaving(false);
+  };
+  const saveNight = async ({en,sh,sm,eh,em,bri}) => {
+    setSaving(true);
+    try {
+      await api("/api/nightmode",{
+        en:en?"1":"0",
+        tstart:`${String(sh).padStart(2,'0')}:${String(sm).padStart(2,'0')}`,
+        tend:`${String(eh).padStart(2,'0')}:${String(em).padStart(2,'0')}`,
+        nbri:bri
+      });
+      await fetchStatus(); showToast(T.toastNight);
+    } catch { showToast(T.toastErr,false); } setSaving(false);
+  };
+  const addReminder = async ({day,month,name,color}) => {
+    setSaving(true);
+    try { await api("/api/rem_add",{day,month,name,color}); await fetchStatus(); showToast(T.toastRemAdd); }
+    catch { showToast(T.toastErr,false); } setSaving(false);
+  };
+  const deleteReminder = async (idx) => {
+    setSaving(true);
+    try { await api("/api/rem_del",{idx}); await fetchStatus(); showToast(T.toastRemDel); }
+    catch { showToast(T.toastErr,false); } setSaving(false);
+  };
+  const resetWifi = async () => {
+    try { await api("/reset",{}); } catch{}
+  };
+
+  if (!connected) return <ConnectScreen onConnect={handleConnect} loading={loading} lang={lang} onLangChange={changeLang}/>;
+
+  const tabs = [
+    {id:"status",   icon:"📊", label:T.tabStatus},
+    {id:"colors",   icon:"🎨", label:T.tabColors},
+    {id:"effects",  icon:"✨", label:T.tabEffects},
+    {id:"night",    icon:"🌙", label:T.tabNight},
+    {id:"reminders",icon:"📅", label:T.tabReminders},
+    {id:"settings", icon:"⚙️", label:T.tabSettings},
+  ];
+
+  return <div style={{fontFamily:"'DM Sans'",background:"#080d18",minHeight:"100vh",
+    maxWidth:480,margin:"0 auto",position:"relative",color:"#e2e8f0"}}>
+
+    {/* Grid bg */}
+    <div style={{position:"fixed",inset:0,zIndex:0,pointerEvents:"none",
+      backgroundImage:"linear-gradient(rgba(56,189,248,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,0.03) 1px,transparent 1px)",
+      backgroundSize:"40px 40px"}}/>
+
+    {/* Header */}
+    <div style={{position:"sticky",top:0,zIndex:50,
+      background:"rgba(8,13,24,0.92)",backdropFilter:"blur(16px)",
+      borderBottom:"1px solid rgba(255,255,255,0.06)",
+      padding:"12px 18px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+      <div>
+        <div style={{fontFamily:"'Syne'",fontWeight:800,fontSize:16,
+          background:"linear-gradient(90deg,#38bdf8,#818cf8)",
+          WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>
+          {T.connectTitle}
+        </div>
+        {isDemo&&<div style={{fontSize:11,color:"#f59e0b"}}>{T.demoMode}</div>}
+      </div>
+      <div style={{display:"flex",alignItems:"center",gap:8}}>
+        {/* Lang quick-switch */}
+        <span style={{fontSize:18,cursor:"pointer"}} onClick={()=>setTab("settings")} title="Language">
+          {TRANSLATIONS[lang].langFlag}
+        </span>
+        <div style={{width:8,height:8,borderRadius:"50%",
+          background:isDemo?"#f59e0b":"#22c55e",
+          boxShadow:`0 0 6px ${isDemo?"#f59e0b":"#22c55e"}`}}/>
+        <span style={{fontSize:11,color:"#64748b"}}>{isDemo?"Demo":ip}</span>
+        <button onClick={()=>{setConnected(false);setIsDemo(false);setIp(null);}}
+          style={{background:"transparent",border:"1px solid rgba(255,255,255,0.1)",
+            borderRadius:8,color:"#64748b",padding:"4px 9px",fontSize:11,cursor:"pointer"}}>
+          {T.disconnect}
+        </button>
+      </div>
+    </div>
+
+    {/* Content */}
+    <div style={{padding:"16px 16px 96px",position:"relative",zIndex:1}}>
+      {tab==="status"    && <StatusTab    status={status}                   onBrightness={saveBrightness} saving={saving} lang={lang}/>}
+      {tab==="colors"    && <ColorsTab    colors={status?.colors}           onSave={saveColors}            saving={saving} lang={lang}/>}
+      {tab==="effects"   && <EffectsTab   effect={status?.effect??1}        onSave={saveEffect}            saving={saving} lang={lang}/>}
+      {tab==="night"     && <NightTab     night={status?.night}             onSave={saveNight}             saving={saving} lang={lang}/>}
+      {tab==="reminders" && <RemindersTab reminders={status?.reminders||[]} onAdd={addReminder} onDelete={deleteReminder} saving={saving} lang={lang}/>}
+      {tab==="settings"  && <SettingsTab  lang={lang} onLangChange={changeLang} isDemo={isDemo} ip={ip} onReset={resetWifi}/>}
+    </div>
+
+    {/* Bottom tab bar */}
+    <div style={{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",
+      width:"100%",maxWidth:480,zIndex:50,
+      background:"rgba(8,13,24,0.96)",backdropFilter:"blur(20px)",
+      borderTop:"1px solid rgba(255,255,255,0.06)",display:"flex"}}>
+      {tabs.map(t=>(
+        <button key={t.id} onClick={()=>setTab(t.id)} style={{
+          flex:1,padding:"9px 2px 11px",background:"transparent",border:"none",
+          cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:2}}>
+          <span style={{fontSize:t.id==="settings"?17:20,transition:"transform 0.2s",
+            transform:tab===t.id?"scale(1.2)":"scale(1)"}}>{t.icon}</span>
+          <span style={{fontSize:9,fontFamily:"'DM Sans'",fontWeight:tab===t.id?600:400,
+            color:tab===t.id?"#38bdf8":"#475569",transition:"color 0.2s"}}>
+            {t.label}
+          </span>
+          {tab===t.id&&<div style={{width:16,height:2,borderRadius:1,background:"#38bdf8",
+            boxShadow:"0 0 6px #38bdf8"}}/>}
+        </button>
+      ))}
+    </div>
+
+    {/* Toast */}
+    {toast&&<div style={{position:"fixed",bottom:82,left:"50%",transform:"translateX(-50%)",
+      background:toast.ok?"rgba(34,197,94,0.15)":"rgba(239,68,68,0.15)",
+      border:`1px solid ${toast.ok?"#22c55e":"#ef4444"}`,
+      borderRadius:10,padding:"10px 20px",color:toast.ok?"#4ade80":"#f87171",
+      fontSize:14,fontFamily:"'DM Sans'",zIndex:100,whiteSpace:"nowrap",
+      animation:"fadeIn 0.2s ease",
+      boxShadow:`0 4px 20px ${toast.ok?"rgba(34,197,94,0.2)":"rgba(239,68,68,0.2)"}`}}>
+      {toast.msg}
+    </div>}
+
+    <style>{`
+      @keyframes fadeIn{from{opacity:0;transform:translateX(-50%) translateY(8px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+      input[type=range]{height:4px}
+      *{box-sizing:border-box}
+      ::-webkit-scrollbar{width:4px}
+      ::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.1);border-radius:2px}
+    `}</style>
+  </div>;
+}
+
+    // Mount app
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App/>);
+  </script>
+
+  <!-- Service Worker registration (PWA offline) -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js')
+          .then(r => console.log('SW registered'))
+          .catch(e => console.log('SW error', e));
+      });
+    }
+  </script>
+</body>
+</html>
